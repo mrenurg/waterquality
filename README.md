@@ -45,6 +45,60 @@ GitHub Actions bygger containeren og kører testene på pull requests og pushes 
 
 [Renovate-appen](https://github.com/apps/renovate) bruger `renovate.json` til at oprette pull requests for Python-pakker, Docker-baseimage og GitHub Actions. Opdateringer flettes manuelt efter CI.
 
+## Docker Compose og Portainer
+
+Brug følgende som `compose.yaml` på en Docker-server eller som stack i Portainer. Containeren henter målingerne, publicerer dem til din MQTT-broker og stopper.
+
+```yaml
+services:
+  waterquality:
+    image: ghcr.io/mrenurg/waterquality:0.2.2
+    restart: "no"
+    environment:
+      WATERPLANT_URL: "${WATERPLANT_URL:?Angiv vandværkets URL}"
+      MQTT_HOST: "${MQTT_HOST:?Angiv MQTT-brokerens adresse}"
+      MQTT_TOPIC: "${MQTT_TOPIC:?Angiv MQTT-topic}"
+      MQTT_PORT: "${MQTT_PORT:-1883}"
+      MQTT_USERNAME: "${MQTT_USERNAME:-}"
+      MQTT_PASSWORD: "${MQTT_PASSWORD:-}"
+      MQTT_TLS: "${MQTT_TLS:-false}"
+      MQTT_RETAIN: "${MQTT_RETAIN:-true}"
+      MQTT_QOS: "${MQTT_QOS:-1}"
+```
+
+### Docker Compose
+
+Opret en lokal `.env` ved siden af `compose.yaml`, og indsæt dine værdier. Du kan også angive de almindelige indstillinger direkte under `environment` i Compose-filen.
+
+```dotenv
+WATERPLANT_URL=https://mitdrikkevand.dk/waterplants/<ID>
+MQTT_HOST=mqtt.example.local
+MQTT_TOPIC=waterquality/state
+MQTT_USERNAME=example-user
+MQTT_PASSWORD='example-password'
+```
+
+Udskift eksempelværdierne, og udelad brugernavn og adgangskode, hvis brokeren tillader anonym adgang. Hold den lokale `.env` uden for Git.
+
+```bash
+docker compose config --quiet
+docker compose run --rm -T waterquality
+```
+
+Til ugentlig kørsel kan Docker-værtens `crontab -e` bruge følgende linje. Den starter mandag kl. 06.12 i værtens tidszone. Tilpas mappen og stien til Docker efter din installation.
+
+```cron
+12 6 * * 1 cd /opt/waterquality && /usr/bin/docker compose run --rm -T waterquality
+```
+
+### Portainer på Docker Standalone
+
+1. Åbn **Stacks → Add stack → Web editor**, og indsæt samme Compose-eksempel.
+2. Sæt mindst `WATERPLANT_URL`, `MQTT_HOST` og `MQTT_TOPIC` under **Environment variables**. Tilføj eventuelt login og TLS-indstillinger. Du kan også bruge **Load variables from .env file**.
+3. Vælg **Deploy the stack**. Tjek containerens logs efter kørslen. Status `Exited (0)` betyder, at kørslen er afsluttet med succes.
+
+Stacken kører én gang ved første deployment. Til fast ugentlig kørsel kan du gemme Compose-filen og en lokal `.env` på Docker-værten og bruge cron-eksemplet ovenfor.
+
 ## Ugentlig kørsel i k3s
 
 [CronJobbet](deploy/k3s/cronjob.yaml) starter en pod mandag kl. 06.12 i tidszonen `Europe/Copenhagen`. Det kræver Kubernetes 1.27 eller nyere. Brug det eksisterende namespace og de eksisterende secrets, hvis de allerede er oprettet.
