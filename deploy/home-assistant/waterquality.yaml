@@ -1,8 +1,8 @@
 mqtt:
   sensor:
     - name: "Vandkvalitet Nitrat"
-      unique_id: waterquality_frederiksberg_soroe_nitrat
-      state_topic: "waterquality/frederiksberg_soroe/state"
+      unique_id: waterquality_nitrat
+      state_topic: "waterquality/state"
       unit_of_measurement: "mg/L"
       state_class: measurement
       value_template: >-
@@ -14,8 +14,8 @@ mqtt:
         {% endif %}
 
     - name: "Vandkvalitet Ammonium"
-      unique_id: waterquality_frederiksberg_soroe_ammonium
-      state_topic: "waterquality/frederiksberg_soroe/state"
+      unique_id: waterquality_ammonium
+      state_topic: "waterquality/state"
       unit_of_measurement: "mg/L"
       state_class: measurement
       value_template: >-
@@ -27,8 +27,8 @@ mqtt:
         {% endif %}
 
     - name: "Vandkvalitet Nitrit"
-      unique_id: waterquality_frederiksberg_soroe_nitrit
-      state_topic: "waterquality/frederiksberg_soroe/state"
+      unique_id: waterquality_nitrit
+      state_topic: "waterquality/state"
       unit_of_measurement: "mg/L"
       state_class: measurement
       value_template: >-
@@ -40,8 +40,8 @@ mqtt:
         {% endif %}
 
     - name: "Vandkvalitet Måledato Nitrat"
-      unique_id: waterquality_frederiksberg_soroe_nitrat_maaledato
-      state_topic: "waterquality/frederiksberg_soroe/state"
+      unique_id: waterquality_nitrat_maaledato
+      state_topic: "waterquality/state"
       device_class: date
       value_template: >-
         {% set date = (value | from_json({})).get('values', {}).get('Nitrat (NO3)', {}).get('date', '') %}
@@ -49,8 +49,8 @@ mqtt:
         {{ sample.date().isoformat() if sample else 'None' }}
 
     - name: "Vandkvalitet Opdateret"
-      unique_id: waterquality_frederiksberg_soroe_opdateret
-      state_topic: "waterquality/frederiksberg_soroe/state"
+      unique_id: waterquality_opdateret
+      state_topic: "waterquality/state"
       device_class: timestamp
       value_template: >-
         {{ (value | from_json({})).get('updated_at', 'None') }}

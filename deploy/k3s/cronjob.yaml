@@ -21,7 +21,7 @@ spec:
           automountServiceAccountToken: false
           containers:
             - name: scraper
-              image: ghcr.io/mrenurg/waterquality-scraper:0.2.1
+              image: ghcr.io/mrenurg/waterquality:0.2.2
               envFrom:
                 - configMapRef:
                     name: waterquality-config

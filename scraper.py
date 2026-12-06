@@ -9,8 +9,6 @@ import requests
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 
-DEFAULT_WATERPLANT_URL = "https://mitdrikkevand.dk/waterplants/49809"
-DEFAULT_MQTT_TOPIC = "waterquality/frederiksberg_soroe/state"
 TARGETS = {"Nitrat (NO3)", "Ammonium (NH4)", "Nitrit (NO2)"}
 MEASUREMENT = re.compile(r"[<>]?\s*\d+(?:[.,]\d+)?")
 MQTT_TIMEOUT = 15
@@ -88,11 +86,11 @@ def publish(payload: dict, host: str, topic: str):
 
 def main():
     load_dotenv()
-    host = os.environ.get("MQTT_HOST")
-    if not host:
-        raise ValueError("MQTT_HOST is missing. Set it in .env or environment.")
-    source = os.environ.get("WATERPLANT_URL", DEFAULT_WATERPLANT_URL)
-    topic = os.environ.get("MQTT_TOPIC", DEFAULT_MQTT_TOPIC)
+    required = ("WATERPLANT_URL", "MQTT_HOST", "MQTT_TOPIC")
+    missing = [name for name in required if not os.environ.get(name, "").strip()]
+    if missing:
+        raise ValueError(f"Missing required environment variables: {', '.join(missing)}")
+    source, host, topic = (os.environ[name].strip() for name in required)
     response = requests.get(source, timeout=30)
     response.raise_for_status()
     values = extract_values(response.text)
