@@ -6,16 +6,22 @@ on:
     branches: [main]
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Stable GitHub release tag to rebuild
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
   group: build-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 env:
-  IMAGE: ghcr.io/mrenurg/waterquality
+  IMAGE: ghcr.io/mrenurg/waterquality-scraper
 
 jobs:
   verify:
@@ -24,11 +30,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.release_tag || github.ref }}
       - run: docker build --tag waterquality-ci .
       - run: docker run --rm --entrypoint python --volume "$PWD/tests:/app/tests:ro" waterquality-ci -m unittest discover -s tests -v
 
   publish:
-    if: github.event_name == 'release' && !github.event.release.prerelease
+    if: (github.event_name == 'release' && !github.event.release.prerelease) || github.event_name == 'workflow_dispatch'
     needs: verify
     runs-on: ubuntu-latest
     permissions:
@@ -40,16 +47,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.release_tag || github.ref }}
       - name: Validate release tag
         id: version
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Expected a release tag in vMAJOR.MINOR.PATCH format."
             exit 1
           fi
+          gh release view "$TAG" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease) | not' | grep -qx true
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - name: Require an existing private GHCR package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          package="${IMAGE#ghcr.io/}"
+          owner="${package%%/*}"
+          name="${package#*/}"
+          if ! visibility="$(gh api "/users/$owner/packages/container/$name" --jq .visibility)" || [[ "$visibility" != private ]]; then
+            echo "Grant this repository Write access to the private GHCR package before publishing."
+            exit 1
+          fi
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64

@@ -41,7 +41,7 @@ Hver måling indeholder råværdi, enhed og måledato. `updated_at` er tidspunkt
 
 ## GitHub Actions og Renovate
 
-GitHub Actions bygger containeren og kører testene på pull requests og pushes til `main`. Når en stabil GitHub Release som `v0.2.1` publiceres, udgiver workflowet `ghcr.io/mrenurg/waterquality:0.2.1` til `linux/amd64` og `linux/arm64`. Releases og kildekoden er offentlige. Containerpakken har privat adgang. Hvis en eksisterende GHCR-pakke afviser workflowet, skal repoet have **Write** under pakkens **Manage Actions access**.
+GitHub Actions bygger containeren og kører testene på pull requests og pushes til `main`. Når en stabil GitHub Release som `v0.2.1` publiceres, udgiver workflowet `ghcr.io/mrenurg/waterquality-scraper:0.2.1` til `linux/amd64` og `linux/arm64`. Releases og kildekoden er offentlige. Containerpakken har privat adgang. Workflowet kontrollerer pakkens private synlighed før upload. Giv repoet **Write** under pakkens **Manage Actions access**. En eksisterende release kan bygges igen med `gh workflow run build.yml -f release_tag=v0.2.1`.
 
 [Renovate-appen](https://github.com/apps/renovate) bruger `renovate.json` til at oprette pull requests for Python-pakker, Docker-baseimage og GitHub Actions. Opdateringer flettes manuelt efter CI.
 
