@@ -1,42 +1,32 @@
+# Waterquality
 
-# Waterquality — MitDrikkevand → MQTT → Home Assistant
+Waterquality henter målinger for nitrat, ammonium og nitrit fra [MitDrikkevand](https://mitdrikkevand.dk/waterplants/49809). Hver kørsel sender én retained JSON-besked til MQTT. Home Assistant kan læse den seneste besked ved opstart og vise målingerne som sensorer.
 
-Scraper public drikkevandsdata fra **MitDrikkevand.dk** for et valgt vandværk og publicerer de seneste værdier som **én retained JSON** til en MQTT broker (fx Mosquitto). Home Assistant kan derefter lave sensorer ud fra JSON’en.
+## Konfiguration
 
-> Bruges i praksis til at følge fx **Nitrat (NO3)**, **Ammonium (NH4)** og **Nitrit (NO2)** over tid.
+| Variabel | Standard |
+| --- | --- |
+| `WATERPLANT_URL` | `https://mitdrikkevand.dk/waterplants/49809` |
+| `MQTT_HOST` | Påkrævet. Brokerens værtsnavn eller IP |
+| `MQTT_PORT` | `1883` |
+| `MQTT_TOPIC` | `waterquality/frederiksberg_soroe/state` |
+| `MQTT_USERNAME` / `MQTT_PASSWORD` | Valgfrie brokeroplysninger |
+| `MQTT_TLS` | `false`. Sæt til `true` og angiv brokerens TLS-port ved TLS |
+| `MQTT_RETAIN` | `true` |
+| `MQTT_QOS` | `1` |
 
----
+Til lokal kørsel kan variablerne sættes i en lokal `.env`. Ved et andet vandværk ændres URL og eventuelt topic. Hvis der ændres topic, skal Home Assistant bruge samme topic.
 
-## Indhold
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python -m unittest discover -s tests -v
+python scraper.py
+```
 
-- [Waterquality — MitDrikkevand → MQTT → Home Assistant](#waterquality--mitdrikkevand--mqtt--home-assistant)
-  - [Indhold](#indhold)
-  - [Hvordan det virker](#hvordan-det-virker)
-  - [MQTT payload](#mqtt-payload)
-  - [Konfiguration](#konfiguration)
-  - [Environment variables](#environment-variables)
-- [Kør lokalt](#kør-lokalt)
-- [Container image](#container-image)
-    - [Multi-arch (vigtigt)](#multi-arch-vigtigt)
-  - [k3s / Kubernetes](#k3s--kubernetes)
-  - [Home Assistant](#home-assistant)
-  - [Troubleshooting](#troubleshooting)
+Hver måling indeholder råværdi, enhed og måledato. `updated_at` er tidspunktet for scraperens kørsel.
 
----
-
-## Hvordan det virker
-
-1. Henter HTML fra en vandværks-side på MitDrikkevand.dk
-2. Finder udvalgte parametre (værdi, enhed, måledato)
-3. Publicerer en retained JSON på MQTT-topic
-
-CronJob i k3s kører periodisk (fx ugentligt), stopper igen og efterlader en frisk retained state i MQTT.
-
----
-
-## MQTT payload
-
-Topic (eksempel):
 ```json
 {
   "updated_at": "2026-02-13T20:36:45+00:00",
@@ -49,260 +39,48 @@ Topic (eksempel):
 }
 ```
 
-Bemærk:
-	•	decimalkomma ("1,30")
-	•	værdier kan være "< 0,005"
+## GitHub Actions og Renovate
 
-Home Assistant templates nedenfor håndterer dette.
+GitHub Actions bygger containeren og kører testene på pull requests og pushes til `main`. Når en stabil GitHub Release som `v0.2.0` publiceres, udgiver workflowet `ghcr.io/mrenurg/waterquality-scraper:0.2.0` til `linux/amd64` og `linux/arm64`. Releases og kildekoden er offentlige. Containerpakken har privat adgang. Hvis en eksisterende GHCR-pakke afviser workflowet, skal repoet have **Write** under pakkens **Manage Actions access**.
 
+[Renovate-appen](https://github.com/apps/renovate) bruger `renovate.json` til at oprette pull requests for Python-pakker, Docker-baseimage og GitHub Actions. Opdateringer flettes manuelt efter CI.
 
-## Konfiguration
+## Ugentlig kørsel i k3s
 
-Skift til et andet vandværk (MitDrikkevand)
+[CronJobbet](deploy/k3s/cronjob.yaml) starter en pod mandag kl. 06.12 i tidszonen `Europe/Copenhagen`. Det kræver Kubernetes 1.27 eller nyere. Brug det eksisterende namespace og de eksisterende secrets, hvis de allerede er oprettet.
 
-Det eneste du skal ændre er:
-	•	WATERPLANT_URL → URL til det ønskede vandværk på MitDrikkevand.dk
-Eksempel: https://mitdrikkevand.dk/waterplants/<ID>
-	•	(valgfrit) MQTT_TOPIC → nyt topic-navn, hvis du vil have flere vandværker side om side
-
-Find vandværkets URL:
-	1.	Gå til MitDrikkevand.dk
-	2.	Find vandværket og kopier linket til siden (typisk /waterplants/<id>)
-
-## Environment variables
-
-| Variabel       | Beskrivelse                  | Eksempel                                   |
-| :--------------| :--------------------------- | :----------------------------------------- |
-| WATERPLANT_URL | MitDrikkevand waterplant URL | https://mitdrikkevand.dk/waterplants/49809 |
-| MQTT_HOST      | Mosquitto host/IP            | ex. 192.168.1.111                          |
-| MQTT_PORT      | Mosquitto port               | 1883                                       |
-| MQTT_TOPIC.    | Topic til retained state.    | waterquality/frederiksberg_soroe/state.    |
-| MQTT_USERNAME. | MQTT username.               | youruser                                   |
-| MQTT_PASSWORD. | MQTT password                | "your#password"                            |
-| MQTT_RETAIN.   | Retain message               | true                                       |
-| MQTT_QOS       | QoS                          | 1                                          |
-
-
-# Kør lokalt
-
-1) venv + install
-   
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-2) .env (commit ikke denne fil)
-
-Opret .env i projektmappen:
-
-```env
-WATERPLANT_URL=https://mitdrikkevand.dk/waterplants/49809
-MQTT_HOST=192.168.1.213
-MQTT_PORT=1883
-MQTT_TOPIC=waterquality/frederiksberg_soroe/state
-MQTT_RETAIN=true
-MQTT_QOS=1
-MQTT_USERNAME=youruser
-MQTT_PASSWORD="your#password"
-```
-
-Password med # skal i quotes.
-
-3) Run
-```bash
-python scraper.py
-```
-
-# Container image
-
-### Multi-arch (vigtigt)
-
-Hvis du bygger på Apple Silicon (arm64) men dine k3s noder er amd64, skal du bygge multi-arch.
-Ellers får du:
-exec /usr/local/bin/python: exec format error
-
-* Build & push (GHCR eksempel) 
-```bash  
-docker buildx create --use --name multiarchbuilder 2>/dev/null || docker buildx use multiarchbuilder
-docker buildx inspect --bootstrap
-
-docker buildx build \
-  --platform linux/amd64,linux/arm64 \
-  -t ghcr.io/<user>/waterquality-scraper:0.1.0 \
-  --push . 
-```
-## k3s / Kubernetes
-
-Workload er et CronJob: den kører kort og ender normalt som Completed.
-
-**Namespace**
 ```bash
 kubectl create namespace waterquality --dry-run=client -o yaml | kubectl apply -f -
-```
-**MQTT secret**
 
-```bash
-kubectl -n waterquality create secret generic waterquality-mqtt \
-  --from-literal=MQTT_USERNAME='youruser' \
-  --from-literal=MQTT_PASSWORD='your#password' \
+kubectl -n waterquality create configmap waterquality-config \
+  --from-literal=MQTT_HOST=mqtt.example.local \
   --dry-run=client -o yaml | kubectl apply -f -
 ```
-**GHCR pull secret (kun hvis image er private)**
 
-Token skal have read:packages.
+Udskift `mqtt.example.local` med brokerens adresse. Valgfrie MQTT-indstillinger og `WATERPLANT_URL` kan tilføjes i samme ConfigMap. Opret også følgende to secrets i namespacet:
+
+- `waterquality-mqtt` af typen `Opaque` med brokerens `MQTT_USERNAME` og `MQTT_PASSWORD`. Ved en broker uden login kan secretet være tomt.
+- `ghcr-pull-secret` af typen `kubernetes.io/dockerconfigjson` til `ghcr.io`. Brug GitHub-brugernavnet og en klassisk PAT med `read:packages` fra en konto med adgang til pakken. Indlæs legitimationsoplysningerne via dit normale secret-værktøj.
+
+Anvend ServiceAccount og CronJob, når release-workflowet har publiceret imaget:
 
 ```bash
-kubectl -n waterquality create secret docker-registry ghcr-pull-secret \
-  --docker-server=ghcr.io \
-  --docker-username=<github_user> \
-  --docker-password='<TOKEN>' \
-  --docker-email='x@example.com'
-  ```
-**ServiceAccount der bruger pull secret:**
-
-```yaml
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: waterquality-sa
-  namespace: waterquality
-imagePullSecrets:
-  - name: ghcr-pull-secret
+kubectl apply -f deploy/k3s/service-account.yaml -f deploy/k3s/cronjob.yaml
+job="waterquality-test-$(date +%s)"
+kubectl -n waterquality create job --from=cronjob/waterquality-scrape "$job"
+kubectl -n waterquality wait --for=condition=complete --timeout=300s "job/$job"
+kubectl -n waterquality logs "job/$job"
 ```
-**CronJob (eksempel)**
 
-```yaml
-apiVersion: batch/v1
-kind: CronJob
-metadata:
-  name: waterquality-scrape
-  namespace: waterquality
-spec:
-  schedule: "12 6 * * 1"   # mandag 06:12
-  concurrencyPolicy: Forbid
-  successfulJobsHistoryLimit: 3
-  failedJobsHistoryLimit: 5
-  jobTemplate:
-    spec:
-      backoffLimit: 2
-      template:
-        spec:
-          restartPolicy: Never
-          serviceAccountName: waterquality-sa
-          containers:
-            - name: scraper
-              image: ghcr.io/<user>/waterquality-scraper:0.1.0
-              imagePullPolicy: IfNotPresent
-              env:
-                - name: WATERPLANT_URL
-                  value: "https://mitdrikkevand.dk/waterplants/49809"
-                - name: MQTT_HOST
-                  value: "192.168.1.213"
-                - name: MQTT_PORT
-                  value: "1883"
-                - name: MQTT_TOPIC
-                  value: "waterquality/frederiksberg_soroe/state"
-                - name: MQTT_RETAIN
-                  value: "true"
-                - name: MQTT_QOS
-                  value: "1"
-                - name: MQTT_USERNAME
-                  valueFrom:
-                    secretKeyRef:
-                      name: waterquality-mqtt
-                      key: MQTT_USERNAME
-                - name: MQTT_PASSWORD
-                  valueFrom:
-                    secretKeyRef:
-                      name: waterquality-mqtt
-                      key: MQTT_PASSWORD
+Ved `ImagePullBackOff` viser `kubectl -n waterquality describe pod <pod>` det konkrete registry-svar. Et allerede oprettet job beholder sit gamle image og sin gamle tidsgrænse, når CronJobbet ændres. Ved opgradering skal et fastlåst, gammelt job afsluttes, så `concurrencyPolicy: Forbid` tillader næste planlagte kørsel.
 
-```
-**Kør en manuel test**
-```bash
-kubectl -n waterquality create job --from=cronjob/waterquality-scrape waterquality-scrape-manual
-kubectl -n waterquality logs -l job-name=waterquality-scrape-manual --tail=200
-```
 ## Home Assistant
 
-Scraperen publicerer én JSON. I nogle HA setups er value_json ikke tilgængelig i MQTT templates, derfor parses JSON med value | from_json.
+Forbind MQTT-integrationen til samme broker som k3s. Kopiér [pakken med sensorer](deploy/home-assistant/waterquality.yaml) til `config/packages/waterquality.yaml`. Hvis packages ikke allerede er aktiveret, tilføjes dette under den eksisterende `homeassistant:`-sektion i `configuration.yaml`.
 
-Lav fx packages/waterquality.yaml:
 ```yaml
-mqtt:
-  sensor:
-    - name: "Vandkvalitet Nitrat"
-      state_topic: "waterquality/frederiksberg_soroe/state"
-      unit_of_measurement: "mg/L"
-      state_class: measurement
-      icon: mdi:water-check
-      value_template: >
-        {% set j = value | from_json %}
-        {% set v = j['values']['Nitrat (NO3)']['value'] | string %}
-        {{ v | replace(',', '.') | float }}
-
-    - name: "Vandkvalitet Ammonium"
-      state_topic: "waterquality/frederiksberg_soroe/state"
-      unit_of_measurement: "mg/L"
-      state_class: measurement
-      icon: mdi:water-check
-      value_template: >
-        {% set j = value | from_json %}
-        {% set v = j['values']['Ammonium (NH4)']['value'] | string %}
-        {% set n = v | replace('<','') | replace(',','.') | trim %}
-        {{ n | float }}
-
-    - name: "Vandkvalitet Nitrit"
-      state_topic: "waterquality/frederiksberg_soroe/state"
-      unit_of_measurement: "mg/L"
-      state_class: measurement
-      icon: mdi:water-check
-      value_template: >
-        {% set j = value | from_json %}
-        {% set v = j['values']['Nitrit (NO2)']['value'] | string %}
-        {{ v | replace(',', '.') | float }}
-
-    - name: "Vandkvalitet Måledato Nitrat"
-      state_topic: "waterquality/frederiksberg_soroe/state"
-      device_class: date
-      icon: mdi:calendar
-      value_template: >
-        {% set j = value | from_json %}
-        {% set d = j['values']['Nitrat (NO3)']['date'] | string %}
-        {% set parts = d.split(' ') %}
-        {% set dm = parts[0].split('/') %}
-        {{ parts[1] ~ '-' ~ dm[1] ~ '-' ~ dm[0] }}
-
-    - name: "Vandkvalitet Opdateret"
-      state_topic: "waterquality/frederiksberg_soroe/state"
-      icon: mdi:clock
-      value_template: >
-        {% set j = value | from_json %}
-        {% set dt = as_datetime(j['updated_at']) %}
-        {{ as_local(dt).strftime('%d-%m-%Y %H:%M') }}
+homeassistant:
+  packages: !include_dir_named packages
 ```
 
-Genstart Home Assistant efter ændringer i packages.   
-
-## Troubleshooting
-
-**Pod ends with exec format error**
-
-Du har bygget image til forkert CPU-arkitektur.
-Byg multi-arch: linux/amd64,linux/arm64.
-
-**HA sensorer = unknown**
-    
-    -   Tjek HA MQTT integration peger på samme broker som din MQTT Explorer
-    -	Brug value | from_json (ikke value_json) i templates
-    -	Lyt på topic i HA: waterquality/frederiksberg_soroe/state
-
-**GHCR pull errors**
-    
-    -	Private images kræver imagePullSecret med token read:packages
-    -	Push kræver token write:packages
-
-
-
+Erstat eventuelle tidligere YAML-definitioner for de samme sensorer med denne pakke. Genstart Home Assistant, og brug de fem vandkvalitetssensorer på et dashboard. En råværdi som `< 0,005` vises med grænseværdien `0,005` i den numeriske sensor. Sammenligningstegnet forbliver i MQTT-beskeden. Hvis sensorerne mangler data, kan du lytte på `waterquality/frederiksberg_soroe/state` fra MQTT-integrationen.

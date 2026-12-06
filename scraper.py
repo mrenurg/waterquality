@@ -1,99 +1,112 @@
-import os
 import json
+import os
 import re
 from datetime import datetime
+from threading import Event
+
+import paho.mqtt.client as mqtt
 import requests
 from bs4 import BeautifulSoup
-import paho.mqtt.client as mqtt
-try:
-    from dotenv import load_dotenv
-    load_dotenv()
-except Exception:
-    pass
+from dotenv import load_dotenv
+
+DEFAULT_WATERPLANT_URL = "https://mitdrikkevand.dk/waterplants/49809"
+DEFAULT_MQTT_TOPIC = "waterquality/frederiksberg_soroe/state"
+TARGETS = {"Nitrat (NO3)", "Ammonium (NH4)", "Nitrit (NO2)"}
+MEASUREMENT = re.compile(r"[<>]?\s*\d+(?:[.,]\d+)?")
+MQTT_TIMEOUT = 15
 
 
-WATERPLANT_URL = os.environ.get("WATERPLANT_URL", "https://mitdrikkevand.dk/waterplants/49809")
-MQTT_HOST = os.environ.get("MQTT_HOST")
-MQTT_PORT = int(os.environ.get("MQTT_PORT", "1883"))
-if not MQTT_HOST:
-    raise ValueError("MQTT_HOST is missing. Set it in .env or environment.")
-MQTT_TOPIC = os.environ.get("MQTT_TOPIC", "waterquality/frederiksberg_soroe/state")
-MQTT_USERNAME = os.environ.get("MQTT_USERNAME")
-MQTT_PASSWORD = os.environ.get("MQTT_PASSWORD")
-
-MQTT_TLS = os.environ.get("MQTT_TLS", "false").lower() in ("1", "true", "yes")
-MQTT_RETAIN = os.environ.get("MQTT_RETAIN", "true").lower() in ("1", "true", "yes")
-MQTT_QOS = int(os.environ.get("MQTT_QOS", "1"))
-
-# Parametre vi forsøger at hente (du kan udvide listen)
-TARGETS = [
-    "Nitrat (NO3)",
-    "Ammonium (NH4)",
-    "Nitrit (NO2)",
-]
-
-def normalized_text(html: str) -> str:
+def extract_values(html: str) -> dict:
     soup = BeautifulSoup(html, "html.parser")
-    # Flad tekst gør det nemt at regex'e stabilt (så længe ordene eksisterer)
-    return " ".join(soup.get_text(" ", strip=True).split())
-
-def extract_param(text: str, name: str):
-    """
-    Matcher typiske linjer i MitDrikkevand-tabellen, fx:
-      "Nitrat (NO3) 1,30 <= 50,0 mg/l 07/10 2025 ..."
-      "Ammonium (NH4) < 0,005 <= 0,050 mg/l 07/10 2025 ..."
-    """
-    pattern = rf"{re.escape(name)}\s+([<>]?\s*\d+(?:[.,]\d+)?)\s+.*?\s([a-zA-Z/µ]+)\s+(\d{{2}}/\d{{2}}\s+\d{{4}})"
-    m = re.search(pattern, text)
-    if not m:
-        return None
-    value = re.sub(r"\s+", " ", m.group(1).strip())
-    unit = m.group(2).strip()
-    date = m.group(3).strip()
-    return {"value": value, "unit": unit, "date": date}
-
-def publish(payload: dict):
-    try:
-        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
-        if MQTT_USERNAME:
-            client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD or "")
-
-        if MQTT_TLS:
-            client.tls_set()
-
-        client.connect(MQTT_HOST, MQTT_PORT, 60)
-        client.loop_start()
-        msg = json.dumps(payload, ensure_ascii=False)
-        info = client.publish(MQTT_TOPIC, msg, qos=MQTT_QOS, retain=MQTT_RETAIN)
-        info.wait_for_publish()
-        client.loop_stop()
-        client.disconnect()
-    except Exception as e:
-        print(f"ERROR publishing to MQTT host={MQTT_HOST} port={MQTT_PORT} topic={MQTT_TOPIC}: {e}")
-        raise
-    
-def main():
-    r = requests.get(WATERPLANT_URL, timeout=30)
-    r.raise_for_status()
-
-    text = normalized_text(r.text)
-
     values = {}
-    for name in TARGETS:
-        d = extract_param(text, name)
-        if d:
-            values[name] = d
+    for table in soup.find_all("table"):
+        headers = [cell.get_text(strip=True) for cell in table.select("thead th")]
+        columns = ("Parameter", "Måling", "Enhed", "Dato")
+        if not all(column in headers for column in columns):
+            continue
+        name_column, value_column, unit_column, date_column = (
+            headers.index(column) for column in columns
+        )
+        for row in table.select("tbody > tr"):
+            cells = row.find_all("td", recursive=False)
+            if len(cells) <= max(name_column, value_column, unit_column, date_column):
+                continue
+            name = cells[name_column].get_text(" ", strip=True)
+            if name not in TARGETS or name in values:
+                continue
+            value = " ".join(cells[value_column].get_text(" ", strip=True).split())
+            unit = cells[unit_column].get_text(" ", strip=True)
+            date = " ".join(cells[date_column].get_text(" ", strip=True).split())
+            if not MEASUREMENT.fullmatch(value) or not unit:
+                continue
+            try:
+                datetime.strptime(date, "%d/%m %Y")
+            except ValueError:
+                continue
+            values[name] = {"value": value, "unit": unit, "date": date}
+    return values
+
+
+def publish(payload: dict, host: str, topic: str):
+    connected = Event()
+    connection_error = None
+
+    def on_connect(client, userdata, flags, reason_code, properties):
+        nonlocal connection_error
+        if reason_code.is_failure:
+            connection_error = str(reason_code)
+        connected.set()
+
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, reconnect_on_failure=False)
+    client.on_connect = on_connect
+    client.connect_timeout = MQTT_TIMEOUT
+    username = os.environ.get("MQTT_USERNAME")
+    if username:
+        client.username_pw_set(username, os.environ.get("MQTT_PASSWORD", ""))
+    if os.environ.get("MQTT_TLS", "false").lower() in ("1", "true", "yes"):
+        client.tls_set()
+
+    port = int(os.environ.get("MQTT_PORT", "1883"))
+    qos = int(os.environ.get("MQTT_QOS", "1"))
+    retain = os.environ.get("MQTT_RETAIN", "true").lower() in ("1", "true", "yes")
+
+    client.connect(host, port, keepalive=60)
+    client.loop_start()
+    try:
+        if not connected.wait(MQTT_TIMEOUT):
+            raise TimeoutError("No MQTT connection acknowledgement")
+        if connection_error:
+            raise RuntimeError(f"MQTT connection refused: {connection_error}")
+        info = client.publish(topic, json.dumps(payload, ensure_ascii=False), qos, retain)
+        info.wait_for_publish(timeout=MQTT_TIMEOUT)
+        if not info.is_published():
+            raise TimeoutError("MQTT publish did not complete")
+    finally:
+        client.disconnect()
+        client.loop_stop()
+
+
+def main():
+    load_dotenv()
+    host = os.environ.get("MQTT_HOST")
+    if not host:
+        raise ValueError("MQTT_HOST is missing. Set it in .env or environment.")
+    source = os.environ.get("WATERPLANT_URL", DEFAULT_WATERPLANT_URL)
+    topic = os.environ.get("MQTT_TOPIC", DEFAULT_MQTT_TOPIC)
+    response = requests.get(source, timeout=30)
+    response.raise_for_status()
+    values = extract_values(response.text)
+    if not values:
+        raise ValueError("No valid water measurements found")
 
     payload = {
         "updated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "source": WATERPLANT_URL,
+        "source": source,
         "values": values,
     }
-
-    # Log til pod logs
+    publish(payload, host, topic)
     print(json.dumps(payload, ensure_ascii=False, indent=2))
 
-    publish(payload)
 
 if __name__ == "__main__":
     main()
