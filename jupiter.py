@@ -24,7 +24,7 @@ TIMEOUT = 90
 
 # Kvalitetskrav ved forbrugers taphane, drikkevandsbekendtgørelsen
 # (BEK nr. 1272 af 31/10/2025, bilag 1). "max" er kravet i Jupiters enhed.
-# "warn" er grænsen for gul (default 50 % af max). "absent" betyder
+# "warn" er grænsen for gul (default WARN_FRACTION af max). "absent" betyder
 # "ikke målelig": alt over detektionsgrænsen er en overskridelse.
 # compoundno: (objekt-id, navn, ikon, grænser)
 STANDARD: dict[int, tuple[str, str, str, dict]] = {
@@ -64,6 +64,7 @@ STANDARD: dict[int, tuple[str, str, str, dict]] = {
     275: ("bor", "Bor", "mdi:water-check", {}),
     351: ("uran", "Uran", "mdi:radioactive", {}),
 }
+WARN_FRACTION = 0.75  # gul fra 75 % af kvalitetskravet
 PESTICIDE_LIMIT = 0.1  # µg/l pr. enkeltstof
 PESTICIDE_SUM_LIMIT = 0.5
 
@@ -166,7 +167,7 @@ def status(amount: float, below_detection: bool, limits: dict) -> str:
         if (high is not None and amount > high - margin) or (low is not None and amount < low + margin):
             return STATUS_WARN
         return STATUS_OK
-    warn = limits.get("warn", high * 0.5 if high is not None else None)
+    warn = limits.get("warn", high * WARN_FRACTION if high is not None else None)
     if warn is not None and amount >= warn:
         return STATUS_WARN
     return STATUS_OK
@@ -290,7 +291,7 @@ def build_messages(rows: list, plant: dict, cfg: dict, updated_at: str) -> list[
         total = sum(r["amount"] for r in found)
         if worst > PESTICIDE_LIMIT or total > PESTICIDE_SUM_LIMIT:
             pesticide_status = STATUS_HIGH
-        elif worst >= PESTICIDE_LIMIT * 0.5:
+        elif worst >= PESTICIDE_LIMIT * WARN_FRACTION:
             pesticide_status = STATUS_WARN
     sensor("pesticider_paavist", "Pesticider påvist", "mdi:sprout", {
         "value": len(found),

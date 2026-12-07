@@ -74,7 +74,7 @@ Hver sensor har disse attributter:
 | Attribut | Indhold |
 | --- | --- |
 | `maaling` | Den målte værdi med sammenligningstegn og enhed, fx `<0.001 mg/l` |
-| `status` | `ok`, `advarsel` (over 50 % af kravet), `overskredet` eller `ingen_graense` |
+| `status` | `ok`, `advarsel` (fra 75 % af kravet), `overskredet` eller `ingen_graense` |
 | `graensevaerdi` | Kvalitetskrav ved forbrugers taphane, når stoffet har et |
 | `proevedato`, `proevested` | Hvornår og hvor prøven er taget |
 | `under_detektionsgraense` | `true`, når stoffet ikke kunne måles |
@@ -85,7 +85,7 @@ Udover målingerne oprettes *Seneste godkendte prøve*, *Prøver der afventer go
 
 ## GitHub Actions og Renovate
 
-GitHub Actions bygger containeren og kører testene på pull requests og pushes til `main`. En stabil GitHub Release som `v0.3.0` publicerer det offentlige image `ghcr.io/mrenurg/waterquality:0.3.0` til `linux/amd64` og `linux/arm64`. K3s henter imaget uden registry-login.
+GitHub Actions bygger containeren og kører testene på pull requests og pushes til `main`. En stabil GitHub Release som `v0.3.1` publicerer det offentlige image `ghcr.io/mrenurg/waterquality:0.3.1` til `linux/amd64` og `linux/arm64`. K3s henter imaget uden registry-login.
 
 [Renovate-appen](https://github.com/apps/renovate) bruger `renovate.json` til at oprette pull requests for Python-pakker, Docker-baseimage og GitHub Actions. Opdateringer flettes manuelt efter CI.
 
@@ -96,7 +96,7 @@ Brug følgende som `compose.yaml` på en Docker-server eller som stack i Portain
 ```yaml
 services:
   waterquality:
-    image: ghcr.io/mrenurg/waterquality:0.3.0
+    image: ghcr.io/mrenurg/waterquality:0.3.1
     restart: "no"
     environment:
       WATERPLANT_URL: "${WATERPLANT_URL:-}"

@@ -10,6 +10,7 @@
 #   grøn = ok, gul = advarsel (over 50 % af kravet), rød = overskredet,
 #   grå = stoffet har intet kvalitetskrav.
 # Alle aktiverede sensor.jupiter_* kommer automatisk med i deres stofgruppe.
+# Headeren viser vandværkets navn og hvilke stoffer der er gule eller røde.
 # Knappen "Hent nye data" kræver refresh.yaml og deploy/k3s/refresh-rbac.yaml.
 
 title: Drikkevand
@@ -21,6 +22,12 @@ button_card_templates:
     show_label: true
     tap_action:
       action: more-info
+    # Kun stoffets navn: enhedsnavnet (vandværket) står i headeren
+    name: |
+      [[[
+        const n = entity?.attributes?.friendly_name ?? '';
+        return n.replace(/^.*\(Jupiter\)\s*/, '');
+      ]]]
     state_display: |
       [[[
         const a = entity?.attributes ?? {};
@@ -89,12 +96,31 @@ views:
     icon: mdi:water-check
     type: sections
     max_columns: 4
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: |
+          {%- set d = device_id('sensor.jupiter_nitrat') -%}
+          {%- set enhed = device_attr(d, 'name') or '' -%}
+          {%- set navn = enhed | replace(' (Jupiter)', '') or 'Vandværk' -%}
+          {%- set dato = states('sensor.jupiter_seneste_proeve') | as_datetime -%}
+          {%- set hentet = states('sensor.jupiter_opdateret') | as_datetime -%}
+          {%- set min = ((now() - hentet).total_seconds() / 60) | int(0) if hentet else none -%}
+          {%- set siden = 'ukendt' if min is none else (min ~ ' min siden' if min < 60 else ((min / 60) | round(0) | int) ~ ' timer siden' if min < 2880 else ((min / 1440) | round(0) | int) ~ ' dage siden') -%}
+          {%- set alle = states.sensor | selectattr('entity_id', 'match', 'sensor\.jupiter_') | selectattr('attributes.status', 'defined') | list -%}
+          {%- set gul = alle | selectattr('attributes.status', 'eq', 'advarsel') | map(attribute='name') | map('replace', enhed ~ ' ', '') | list -%}
+          {%- set roed = alle | selectattr('attributes.status', 'eq', 'overskredet') | map(attribute='name') | map('replace', enhed ~ ' ', '') | list -%}
+          # {{ navn }}
+          Drikkevandsanalyser fra GEUS Jupiter · seneste godkendte prøve {{ dato.strftime('%-d/%-m %Y') if dato else 'ukendt' }} · hentet {{ siden }}
+
+          {% if roed %}🔴 **Overskredet:** {{ roed | join(', ') }}{% endif %}{% if roed and gul %} · {% endif %}{% if gul %}🟡 **Tæt på kravet:** {{ gul | join(', ') }}{% endif %}{% if not roed and not gul %}🟢 **Alle {{ alle | count }} målte stoffer overholder kravene**{% endif %}
     sections:
+      # Overbliksfliserne går i fuld bredde lige under headeren
       - type: grid
+        column_span: 4
         cards:
-          - type: heading
-            heading: Overblik
-            icon: mdi:water-check
           - type: custom:button-card
             template: vandkvalitet
             entity: sensor.jupiter_pesticider_paavist
@@ -109,14 +135,14 @@ views:
                 const a = entity?.attributes ?? {};
                 return a.max ? `højeste ${a.max} µg/L · krav ≤ 0,1` : 'krav ≤ 0,1 µg/L pr. stof';
               ]]]
-            grid_options: {columns: 6}
+            grid_options: {columns: 12}
           - type: custom:button-card
             template: vandkvalitet
             entity: sensor.jupiter_seneste_proeve
             name: Seneste godkendte prøve
             state_display: "[[[ return entity ? new Date(entity.state).toLocaleDateString('da-DK') : '–' ]]]"
             label: "[[[ return `${entity?.attributes?.antal_parametre ?? '?'} stoffer målt` ]]]"
-            grid_options: {columns: 6}
+            grid_options: {columns: 12}
           - type: custom:button-card
             template: vandkvalitet
             entity: sensor.jupiter_afventer_godkendelse
@@ -127,7 +153,7 @@ views:
                 const d = entity?.attributes?.datoer ?? [];
                 return d.length ? d.map(x => new Date(x).toLocaleDateString('da-DK')).join(', ') : 'Ingen ventende prøver';
               ]]]
-            grid_options: {columns: 6}
+            grid_options: {columns: 12}
           - type: custom:button-card
             template: vandkvalitet
             entity: sensor.jupiter_opdateret
@@ -149,7 +175,7 @@ views:
                 text: Start en ny kørsel af waterquality i k3s?
             hold_action:
               action: more-info
-            grid_options: {columns: 6}
+            grid_options: {columns: 12}
 
       - type: grid
         cards:
