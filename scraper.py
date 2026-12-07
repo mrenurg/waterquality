@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 
 import jupiter
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 TARGETS = {"Nitrat (NO3)", "Ammonium (NH4)", "Nitrit (NO2)"}
 MEASUREMENT = re.compile(r"[<>]?\s*\d+(?:[.,]\d+)?")

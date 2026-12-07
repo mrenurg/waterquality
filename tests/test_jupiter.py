@@ -39,7 +39,7 @@ ROWS = [
     row(1, 246, "Nitrat", 2.0, "2026-03-04"),
     row(1, 312, "Jern", 0.13, "2026-03-04"),
     row(1, 675, "Glyphosat", 0.01, "2026-03-04", unit="µg/l", attribute="<", group=PEST),
-    row(1, 1655, "N,N-Dimethylsulfamid", 0.06, "2026-03-04", unit="µg/l", group=PEST),
+    row(1, 1655, "N,N-Dimethylsulfamid", 0.08, "2026-03-04", unit="µg/l", group=PEST),
 ]
 
 
@@ -50,7 +50,9 @@ def by_topic(messages):
 class StatusTest(unittest.TestCase):
     def test_limits(self):
         self.assertEqual(jupiter.status(1.7, False, {"max": 50}), "ok")
-        self.assertEqual(jupiter.status(30, False, {"max": 50}), "advarsel")
+        self.assertEqual(jupiter.status(30, False, {"max": 50}), "ok")
+        self.assertEqual(jupiter.status(37.5, False, {"max": 50}), "advarsel")
+        self.assertEqual(jupiter.status(100, False, {"max": 200}), "ok")
         self.assertEqual(jupiter.status(51, False, {"max": 50}), "overskredet")
         self.assertEqual(jupiter.status(0.01, True, {"max": 0.001}), "ok")
         self.assertEqual(jupiter.status(5, False, {}), "ingen_graense")
@@ -110,7 +112,7 @@ class MessagesTest(unittest.TestCase):
     def test_pesticide_summary(self):
         pest = self.messages[f"{self.base}/pesticider_paavist"]
         self.assertEqual(pest["value"], 1)
-        self.assertEqual(pest["max"], 0.06)
+        self.assertEqual(pest["max"], 0.08)
         self.assertEqual(pest["status"], "advarsel")
         self.assertEqual(pest["analyseret_antal"], 2)
 
