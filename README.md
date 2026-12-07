@@ -131,10 +131,10 @@ docker compose config --quiet
 docker compose run --rm -T waterquality
 ```
 
-Til ugentlig kørsel kan Docker-værtens `crontab -e` bruge følgende linje. Den starter mandag kl. 06.12 i værtens tidszone. Tilpas mappen og stien til Docker efter din installation.
+Til daglig kørsel kan Docker-værtens `crontab -e` bruge følgende linje. Den starter kl. 06.12 hver dag i værtens tidszone. Tilpas mappen og stien til Docker efter din installation.
 
 ```cron
-12 6 * * 1 cd /opt/waterquality && /usr/bin/docker compose run --rm -T waterquality
+12 6 * * * cd /opt/waterquality && /usr/bin/docker compose run --rm -T waterquality
 ```
 
 ### Portainer på Docker Standalone
@@ -143,11 +143,11 @@ Til ugentlig kørsel kan Docker-værtens `crontab -e` bruge følgende linje. Den
 2. Sæt mindst `MQTT_HOST` og enten `JUPITER_PLANT_ID` eller `WATERPLANT_URL` med `MQTT_TOPIC` under **Environment variables**. Tilføj eventuelt login og TLS-indstillinger. Du kan også bruge **Load variables from .env file**.
 3. Vælg **Deploy the stack**. Tjek containerens logs efter kørslen. Status `Exited (0)` betyder, at kørslen er afsluttet med succes.
 
-Stacken kører én gang ved første deployment. Til fast ugentlig kørsel kan du gemme Compose-filen og en lokal `.env` på Docker-værten og bruge cron-eksemplet ovenfor.
+Stacken kører én gang ved første deployment. Til fast daglig kørsel kan du gemme Compose-filen og en lokal `.env` på Docker-værten og bruge cron-eksemplet ovenfor.
 
-## Ugentlig kørsel i k3s
+## Daglig kørsel i k3s
 
-[CronJobbet](deploy/k3s/cronjob.yaml) starter en pod mandag kl. 06.12 i tidszonen `Europe/Copenhagen`. Det kræver Kubernetes 1.27 eller nyere. Brug det eksisterende namespace og de eksisterende secrets, hvis de allerede er oprettet.
+[CronJobbet](deploy/k3s/cronjob.yaml) starter en pod hver dag kl. 06.12 i tidszonen `Europe/Copenhagen`. Kommunen godkender prøverne løbende, så en daglig kørsel får nye værdier ind dagen efter, de bliver offentlige. Det kræver Kubernetes 1.27 eller nyere. Brug det eksisterende namespace og de eksisterende secrets, hvis de allerede er oprettet.
 
 ```bash
 kubectl create namespace waterquality --dry-run=client -o yaml | kubectl apply -f -
@@ -189,6 +189,6 @@ Pakken dækker MitDrikkevand. Jupiter-sensorerne kræver ingen YAML: de dukker o
 
 [dashboard.yaml](deploy/home-assistant/dashboard.yaml) er et færdigt dashboard med én flise pr. måling grupperet efter stofgruppe. Fliserne er grønne, gule eller røde efter attributten `status`, og nye stoffer kommer automatisk med, når du aktiverer dem i Home Assistant. Det kræver `button-card` og `auto-entities` fra HACS. Indsæt filen i et nyt dashboards råkonfigurationseditor.
 
-Flisen *Hent nye data* starter en ekstra kørsel i k3s. Den bruger [refresh.yaml](deploy/home-assistant/refresh.yaml) og en ServiceAccount fra [refresh-rbac.yaml](deploy/k3s/refresh-rbac.yaml), som kun må læse CronJobbet og oprette Jobs i namespacet `waterquality`. Jobbet bygges ud fra CronJobbets egen skabelon, så image og konfiguration altid er de samme som ved den ugentlige kørsel. Opsætningen står øverst i de to filer.
+Flisen *Hent nye data* starter en ekstra kørsel i k3s. Den bruger [refresh.yaml](deploy/home-assistant/refresh.yaml) og en ServiceAccount fra [refresh-rbac.yaml](deploy/k3s/refresh-rbac.yaml), som kun må læse CronJobbet og oprette Jobs i namespacet `waterquality`. Jobbet bygges ud fra CronJobbets egen skabelon, så image og konfiguration altid er de samme som ved den daglige kørsel. Opsætningen står øverst i de to filer.
 
 Sæt `state_topic` til værdien af `MQTT_TOPIC` på alle fem sensorer. Ved opgradering af en eksisterende installation kan du beholde de lokale sensorers topic og `unique_id`-værdier. Genstart Home Assistant, og brug de fem vandkvalitetssensorer på et dashboard. En råværdi som `< 0,005` vises med grænseværdien `0,005` i den numeriske sensor. Sammenligningstegnet forbliver i MQTT-beskeden. Hvis sensorerne mangler data, kan du lytte på det valgte MQTT-topic fra MQTT-integrationen.
