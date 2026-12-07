@@ -4,7 +4,7 @@ metadata:
   name: waterquality-scrape
   namespace: waterquality
 spec:
-  schedule: "12 6 * * 1"
+  schedule: "12 6 * * *"
   timeZone: Europe/Copenhagen
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600

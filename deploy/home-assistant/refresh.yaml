@@ -1,6 +1,6 @@
 # Valgfrit: script.waterquality_opdater starter en ekstra kørsel af
 # waterquality i k3s ved at oprette et Job ud fra CronJobbet waterquality-scrape.
-# Jobbet bruger altså samme image og konfiguration som den ugentlige kørsel.
+# Jobbet bruger altså samme image og konfiguration som den daglige kørsel.
 #
 # 1. kubectl apply -f deploy/k3s/refresh-rbac.yaml
 # 2. Tilføj til config/secrets.yaml (udskift adresse og token):
