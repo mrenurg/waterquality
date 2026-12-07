@@ -13,7 +13,7 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 2
-      activeDeadlineSeconds: 300
+      activeDeadlineSeconds: 600
       template:
         spec:
           restartPolicy: Never
@@ -21,7 +21,7 @@ spec:
           automountServiceAccountToken: false
           containers:
             - name: scraper
-              image: ghcr.io/mrenurg/waterquality:0.2.2
+              image: ghcr.io/mrenurg/waterquality:0.3.0
               envFrom:
                 - configMapRef:
                     name: waterquality-config

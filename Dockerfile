@@ -8,7 +8,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY scraper.py .
+COPY scraper.py jupiter.py ./
 
 USER 10001:10001
 ENTRYPOINT ["python", "/app/scraper.py"]

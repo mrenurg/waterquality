@@ -1,0 +1,80 @@
+# Valgfrit: script.waterquality_opdater starter en ekstra kørsel af
+# waterquality i k3s ved at oprette et Job ud fra CronJobbet waterquality-scrape.
+# Jobbet bruger altså samme image og konfiguration som den ugentlige kørsel.
+#
+# 1. kubectl apply -f deploy/k3s/refresh-rbac.yaml
+# 2. Tilføj til config/secrets.yaml (udskift adresse og token):
+#
+#    waterquality_k8s_cronjob_url: https://k3s.lan:6443/apis/batch/v1/namespaces/waterquality/cronjobs/waterquality-scrape
+#    waterquality_k8s_jobs_url: https://k3s.lan:6443/apis/batch/v1/namespaces/waterquality/jobs
+#    waterquality_k8s_auth: "Bearer <token fra waterquality-trigger-token>"
+#
+# 3. Kopiér filen til config/packages/waterquality_refresh.yaml og genstart.
+#
+# k3s bruger et selvsigneret certifikat, derfor verify_ssl: false. Vil du
+# verificere, så kopiér /var/lib/rancher/k3s/server/tls/server-ca.crt til HA og
+# brug det i stedet.
+
+rest_command:
+  waterquality_k8s_get_cronjob:
+    url: !secret waterquality_k8s_cronjob_url
+    method: GET
+    headers:
+      Authorization: !secret waterquality_k8s_auth
+      Accept: application/json
+    verify_ssl: false
+    timeout: 20
+
+  waterquality_k8s_create_job:
+    url: !secret waterquality_k8s_jobs_url
+    method: POST
+    headers:
+      Authorization: !secret waterquality_k8s_auth
+      Accept: application/json
+    content_type: application/json
+    verify_ssl: false
+    timeout: 20
+    payload: >-
+      {{ {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "metadata": {
+          "generateName": "waterquality-manual-",
+          "annotations": {"cronjob.kubernetes.io/instantiate": "manual"},
+          "labels": {"app.kubernetes.io/name": "waterquality", "app.kubernetes.io/component": "manual-refresh"}
+        },
+        "spec": dict(spec, ttlSecondsAfterFinished=86400)
+      } | to_json }}
+
+script:
+  waterquality_opdater:
+    alias: Waterquality – hent nye data
+    description: Starter en kørsel af waterquality-scrape i k3s nu.
+    icon: mdi:refresh
+    mode: single
+    sequence:
+      - action: rest_command.waterquality_k8s_get_cronjob
+        response_variable: cronjob
+      - if:
+          - condition: template
+            value_template: "{{ cronjob.status != 200 }}"
+        then:
+          - stop: "Kunne ikke læse CronJobbet waterquality-scrape"
+            error: true
+      - action: rest_command.waterquality_k8s_create_job
+        data:
+          spec: "{{ cronjob.content.spec.jobTemplate.spec }}"
+        response_variable: job
+      - if:
+          - condition: template
+            value_template: "{{ job.status != 201 }}"
+        then:
+          - stop: "k3s afviste jobbet"
+            error: true
+      - action: persistent_notification.create
+        data:
+          notification_id: waterquality_opdater
+          title: Drikkevand
+          message: >-
+            Kørslen {{ job.content.metadata.name }} er startet. Sensorerne
+            opdateres om et øjeblik, når jobbet er færdigt.
