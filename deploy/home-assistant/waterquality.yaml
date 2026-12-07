@@ -54,3 +54,7 @@ mqtt:
       device_class: timestamp
       value_template: >-
         {{ (value | from_json({})).get('updated_at', 'None') }}
+
+# Jupiter-sensorerne (JUPITER_PLANT_ID) oprettes automatisk via MQTT discovery
+# som enheden "<vandværk> (Jupiter)" med entiteter sensor.jupiter_*.
+# Der skal ikke tilføjes noget her for dem.

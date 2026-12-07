@@ -1,0 +1,55 @@
+# Valgfrit: lader Home Assistant starte en ekstra kørsel af CronJobbet
+# (knappen "Hent nye data" på dashboardet).
+#
+# ServiceAccounten må kun læse CronJobbet waterquality-scrape og oprette Jobs
+# i namespacet waterquality. Den kan ikke læse secrets, pods eller logs.
+#
+#   kubectl apply -f deploy/k3s/refresh-rbac.yaml
+#   kubectl -n waterquality get secret waterquality-trigger-token \
+#     -o jsonpath='{.data.token}' | base64 -d
+#
+# Læg tokenet i Home Assistants secrets.yaml som beskrevet i
+# deploy/home-assistant/refresh.yaml.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: waterquality-trigger
+  namespace: waterquality
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: waterquality-trigger-token
+  namespace: waterquality
+  annotations:
+    kubernetes.io/service-account.name: waterquality-trigger
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: waterquality-trigger
+  namespace: waterquality
+rules:
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    resourceNames: ["waterquality-scrape"]
+    verbs: ["get"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: waterquality-trigger
+  namespace: waterquality
+subjects:
+  - kind: ServiceAccount
+    name: waterquality-trigger
+    namespace: waterquality
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: waterquality-trigger

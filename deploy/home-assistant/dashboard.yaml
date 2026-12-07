@@ -1,0 +1,209 @@
+# Dashboard til Jupiter-sensorerne.
+# Kræver fra HACS: button-card og auto-entities.
+#
+# Opret et nyt dashboard (Indstillinger → Dashboards → Tilføj dashboard → Nyt
+# dashboard fra bunden), åbn det, vælg ⋮ → Rediger dashboard → ⋮ → Rå
+# konfigurationseditor, og indsæt hele denne fil.
+#
+# Fliserne farves efter attributten "status", som waterquality beregner ud fra
+# drikkevandsbekendtgørelsens kvalitetskrav ved taphanen:
+#   grøn = ok, gul = advarsel (over 50 % af kravet), rød = overskredet,
+#   grå = stoffet har intet kvalitetskrav.
+# Alle aktiverede sensor.jupiter_* kommer automatisk med i deres stofgruppe.
+# Knappen "Hent nye data" kræver refresh.yaml og deploy/k3s/refresh-rbac.yaml.
+
+title: Drikkevand
+button_card_templates:
+  vandkvalitet:
+    show_icon: true
+    show_name: true
+    show_state: true
+    show_label: true
+    tap_action:
+      action: more-info
+    state_display: |
+      [[[
+        const a = entity?.attributes ?? {};
+        if (a.maaling) return a.maaling.replace(/ mg\/l$/i, ' mg/L').replace(/ µg\/l$/i, ' µg/L');
+        return entity ? `${entity.state} ${a.unit_of_measurement ?? ''}` : '–';
+      ]]]
+    label: |
+      [[[
+        const a = entity?.attributes ?? {};
+        const dato = a.proevedato ? new Date(a.proevedato).toLocaleDateString('da-DK') : '';
+        let krav = '';
+        if (a.graensevaerdi_min !== undefined) krav = `krav ${a.graensevaerdi_min}–${a.graensevaerdi}`;
+        else if (a.graensevaerdi !== undefined) krav = typeof a.graensevaerdi === 'number' ? `krav ≤ ${a.graensevaerdi}` : `krav: ${a.graensevaerdi}`;
+        else if (a.maalsaetning_max !== undefined) krav = `mål ≤ ${a.maalsaetning_max}`;
+        return [krav, dato].filter(Boolean).join(' · ');
+      ]]]
+    styles:
+      grid:
+        - grid-template-areas: '"i n" "s s" "l l"'
+        - grid-template-columns: 28px 1fr
+        - grid-template-rows: min-content 1fr min-content
+        - row-gap: 4px
+      card:
+        - padding: 10px 12px
+        - height: 100%
+        - border-left: |
+            [[[
+              const s = entity?.attributes?.status;
+              const c = {ok: '#2e7d32', advarsel: '#f9a825', overskredet: '#c62828'}[s];
+              return c ? `6px solid ${c}` : '6px solid var(--divider-color)';
+            ]]]
+        - background-color: |
+            [[[
+              const s = entity?.attributes?.status;
+              return {ok: 'rgba(46,125,50,0.18)', advarsel: 'rgba(249,168,37,0.28)',
+                      overskredet: 'rgba(198,40,40,0.30)'}[s] ?? 'var(--ha-card-background, var(--card-background-color))';
+            ]]]
+      icon:
+        - width: 22px
+        - color: |
+            [[[
+              const s = entity?.attributes?.status;
+              return {ok: '#2e7d32', advarsel: '#f9a825', overskredet: '#c62828'}[s] ?? 'var(--secondary-text-color)';
+            ]]]
+      name:
+        - justify-self: start
+        - font-size: 13px
+        - font-weight: 500
+        - white-space: normal
+        - text-align: left
+      state:
+        - justify-self: start
+        - font-size: 20px
+        - font-weight: 600
+        - padding-top: 2px
+      label:
+        - justify-self: start
+        - font-size: 11px
+        - color: var(--secondary-text-color)
+        - white-space: normal
+        - text-align: left
+
+views:
+  - title: Drikkevand
+    path: drikkevand
+    icon: mdi:water-check
+    type: sections
+    max_columns: 4
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Overblik
+            icon: mdi:water-check
+          - type: custom:button-card
+            template: vandkvalitet
+            entity: sensor.jupiter_pesticider_paavist
+            name: Pesticider påvist
+            state_display: |
+              [[[
+                const a = entity?.attributes ?? {};
+                return `${entity?.state ?? '–'} af ${a.analyseret_antal ?? '?'}`;
+              ]]]
+            label: |
+              [[[
+                const a = entity?.attributes ?? {};
+                return a.max ? `højeste ${a.max} µg/L · krav ≤ 0,1` : 'krav ≤ 0,1 µg/L pr. stof';
+              ]]]
+            grid_options: {columns: 6}
+          - type: custom:button-card
+            template: vandkvalitet
+            entity: sensor.jupiter_seneste_proeve
+            name: Seneste godkendte prøve
+            state_display: "[[[ return entity ? new Date(entity.state).toLocaleDateString('da-DK') : '–' ]]]"
+            label: "[[[ return `${entity?.attributes?.antal_parametre ?? '?'} stoffer målt` ]]]"
+            grid_options: {columns: 6}
+          - type: custom:button-card
+            template: vandkvalitet
+            entity: sensor.jupiter_afventer_godkendelse
+            name: Afventer godkendelse
+            state_display: "[[[ return `${entity?.state ?? '–'} prøver` ]]]"
+            label: |
+              [[[
+                const d = entity?.attributes?.datoer ?? [];
+                return d.length ? d.map(x => new Date(x).toLocaleDateString('da-DK')).join(', ') : 'Ingen ventende prøver';
+              ]]]
+            grid_options: {columns: 6}
+          - type: custom:button-card
+            template: vandkvalitet
+            entity: sensor.jupiter_opdateret
+            name: Hent nye data
+            icon: mdi:refresh
+            state_display: |
+              [[[
+                if (!entity) return '–';
+                const min = Math.round((Date.now() - new Date(entity.state)) / 60000);
+                if (min < 60) return `${min} min siden`;
+                if (min < 2880) return `${Math.round(min / 60)} t siden`;
+                return `${Math.round(min / 1440)} dage siden`;
+              ]]]
+            label: Tryk for at hente fra Jupiter nu
+            tap_action:
+              action: perform-action
+              perform_action: script.waterquality_opdater
+              confirmation:
+                text: Start en ny kørsel af waterquality i k3s?
+            hold_action:
+              action: more-info
+            grid_options: {columns: 6}
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Hovedbestanddele
+            icon: mdi:flask
+          - &gruppe
+            type: custom:auto-entities
+            grid_options: {columns: full}
+            card: {type: grid, columns: 2, square: false}
+            card_param: cards
+            sort: {method: name}
+            show_empty: false
+            filter:
+              include:
+                - entity_id: sensor.jupiter_*
+                  attributes: {stofgruppe: Kemiske hovedbestanddele}
+                  options: {type: custom:button-card, template: vandkvalitet}
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Tilstand og bakterier
+            icon: mdi:bacteria
+          - <<: *gruppe
+            filter:
+              include:
+                - entity_id: sensor.jupiter_*
+                  attributes: {stofgruppe: Tilstandsparametre}
+                  options: {type: custom:button-card, template: vandkvalitet}
+                - entity_id: sensor.jupiter_*
+                  attributes: {stofgruppe: Mikrobiologiske parametre}
+                  options: {type: custom:button-card, template: vandkvalitet}
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Sporstoffer og miljøfremmede stoffer
+            icon: mdi:molecule
+          - <<: *gruppe
+            filter:
+              include:
+                - entity_id: sensor.jupiter_*
+                  attributes: {stofgruppe: Uorganiske sporstoffer}
+                  options: {type: custom:button-card, template: vandkvalitet}
+                - entity_id: sensor.jupiter_*
+                  attributes: {stofgruppe: Perfluorerede stoffer}
+                  options: {type: custom:button-card, template: vandkvalitet}
+                - entity_id: sensor.jupiter_*
+                  attributes: {stofgruppe: Organisk mikroforurening}
+                  options: {type: custom:button-card, template: vandkvalitet}
+                # Pesticider vises kun, hvis de er aktiveret og fundet over
+                # detektionsgrænsen (værdier under grænsen sendes som 0).
+                - entity_id: sensor.jupiter_*
+                  attributes: {stofgruppe: "Pesticider, nedbrydningsprodukter og beslægtede stoffer"}
+                  state: "> 0"
+                  options: {type: custom:button-card, template: vandkvalitet}
